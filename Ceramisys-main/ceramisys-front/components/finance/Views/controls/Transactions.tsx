@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { TableAction } from '@/components/ui/TableAction';
 import { api } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { ExpenseCategoryPicker, type ExpenseCategory } from './ExpenseCategoryPicker';
 
 // --- ENUMS ---
 enum LaunchType {
@@ -32,7 +33,6 @@ const PaymentMethodDescriptions: Record<number, string> = {
 };
 
 // --- INTERFACES ---
-interface CategoryItem { id: string; name: string; }
 interface CustomerItem { id: string; name: string; }
 
 interface Launch {
@@ -206,7 +206,7 @@ export function Transactions() {
   const [formStatus, setFormStatus] = useState(PaymentStatus.Pending.toString());
   const [formPaymentMethod, setFormPaymentMethod] = useState('0');
   
-  const [selectedCategory, setSelectedCategory] = useState<CategoryItem | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerItem | null>(null);
   
   const [files, setFiles] = useState<FileList | null>(null);
@@ -231,7 +231,6 @@ export function Transactions() {
   const [histEndDate, setHistEndDate] = useState(getTodayLocal());     
   const [histType, setHistType] = useState(''); 
 
-  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
 
   useEffect(() => {
@@ -424,14 +423,8 @@ export function Transactions() {
             <div className="md:col-span-1"><label className="text-xs font-bold text-slate-500 uppercase mb-1 block">Valor (R$)</label><input type="number" className={`${inputClass} font-bold text-lg ${formType === LaunchType.Income ? 'text-emerald-600' : 'text-red-600'}`} placeholder="0,00" value={amount} onChange={e => setAmount(e.target.value)} /></div>
             
             {formType === LaunchType.Expense && (
-                <div className="md:col-span-4 animate-fade-in">
-                    <label className="text-xs font-bold text-slate-500 uppercase mb-1 block">Categoria da Despesa</label>
-                    <div onClick={() => setIsCategoryModalOpen(true)} className="cursor-pointer relative group">
-                        <div className="w-full px-4 py-2.5 border border-slate-300 rounded-lg bg-slate-50 flex items-center justify-between group-hover:border-blue-400 transition-colors">
-                            <span className={selectedCategory ? "text-slate-800 font-medium" : "text-slate-400 italic"}>{selectedCategory ? selectedCategory.name : "Selecione a categoria..."}</span>
-                            <Tag className="text-slate-400" size={18}/>
-                        </div>
-                    </div>
+                <div className="md:col-span-4">
+                    <ExpenseCategoryPicker value={selectedCategory} onChange={setSelectedCategory} />
                 </div>
             )}
             {formType === LaunchType.Income && (
@@ -621,7 +614,6 @@ export function Transactions() {
          </div>
       </div>
 
-      <SearchModal<CategoryItem> isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} title="Buscar Categoria" fetchData={(params) => api.get('/api/financial/launch-categories/paged', { params })} onSelect={setSelectedCategory} renderItem={(cat) => (<div className="font-bold text-slate-800">{cat.name}</div>)} />
       <SearchModal<CustomerItem> isOpen={isCustomerModalOpen} onClose={() => setIsCustomerModalOpen(false)} title="Buscar Cliente" fetchData={(params) => api.get('/api/financial/customer/paged', { params })} onSelect={setSelectedCustomer} renderItem={(cus) => (<div className="font-bold text-slate-800">{cus.name}</div>)} />
 
     </div>

@@ -32,7 +32,7 @@ namespace CeramicaCanelas.Application.Features.Financial.FinancialBox.LaunchCate
             }
 
             // Ordenação
-            filtered = request.OrderBy?.ToLower() switch
+            var ordered = request.OrderBy?.ToLower() switch
             {
                 "name" => request.Ascending ? filtered.OrderBy(c => c.Name) : filtered.OrderByDescending(c => c.Name),
                 _ => filtered.OrderBy(c => c.Name)
@@ -40,7 +40,8 @@ namespace CeramicaCanelas.Application.Features.Financial.FinancialBox.LaunchCate
 
             var totalItems = filtered.Count();
 
-            var pagedItems = filtered
+            var pagedItems = ordered
+                .ThenBy(c => c.Id)
                 .Skip((request.Page - 1) * request.PageSize)
                 .Take(request.PageSize)
                 .Select(c => new LaunchCategoryResult(c))

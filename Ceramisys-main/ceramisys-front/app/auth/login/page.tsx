@@ -5,8 +5,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { AlertCircle, ArrowRight, Eye, EyeOff, LockKeyhole, Loader2, UserRound } from 'lucide-react';
 import localFont from 'next/font/local';
+import Cookies from 'js-cookie';
 import { LoginBrandPanel } from '@/components/auth/LoginBrandPanel';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
+import { API_BASE_URL } from '@/lib/api';
+import { normalizeApiMessage } from '@/lib/api-error';
 import styles from '@/components/auth/login.module.css';
 import { z } from 'zod';
 
@@ -66,23 +69,34 @@ export default function LoginPage() {
     }
 
     try {
-      const response = await fetch('/api/login', {
+      const response = await fetch(`${API_BASE_URL}/api/auth`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: form.username,
-          password: form.password,
-        }),
+        body: JSON.stringify(result.data),
+        signal: AbortSignal.timeout(10_000),
       });
+      const data = await response.json().catch(() => null) as {
+        accessToken?: string;
+        expirationDate?: string;
+        message?: string;
+      } | null;
 
-      if (response.ok) {
-        // Faz uma navegação completa para carregar o dashboard com o cookie novo.
-        window.location.assign('/dashboard');
-      } else {
-        const errorData = await response.json().catch(() => null) as { message?: string } | null;
-        setGeneralError(getLoginErrorMessage(response.status, errorData?.message));
+      if (!response.ok || !data?.accessToken) {
+        const message = response.ok ? 'Não foi possível iniciar sua sessão. Tente novamente.'
+          : getLoginErrorMessage(response.status, response.status < 500 && data?.message ? normalizeApiMessage(data.message) : undefined);
+        setGeneralError(message);
         setLoading(false);
+        return;
       }
+
+      const expiration = data.expirationDate ? new Date(data.expirationDate) : undefined;
+      Cookies.set('auth_token', data.accessToken, {
+        path: '/',
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        expires: expiration && Number.isFinite(expiration.getTime()) ? expiration : undefined,
+      });
+      window.location.assign('/dashboard');
     } catch {
       setGeneralError('Não foi possível conectar ao sistema. Verifique sua conexão e tente novamente.');
       setLoading(false);
