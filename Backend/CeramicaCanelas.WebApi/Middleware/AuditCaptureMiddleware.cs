@@ -42,7 +42,7 @@ public sealed class AuditCaptureMiddleware(RequestDelegate next, ILogger<AuditCa
     public async Task InvokeAsync(HttpContext context)
     {
         await next(context);
-        if (context.Items.ContainsKey("AuditExceptionWritten")) return;
+        if (context.Items.ContainsKey("AuditExceptionWritten") || context.Items.ContainsKey(typeof(LoginAudit))) return;
         if (!context.Request.Path.StartsWithSegments("/api")) return;
 
         var descriptor = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();

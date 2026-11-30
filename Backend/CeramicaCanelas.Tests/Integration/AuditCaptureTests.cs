@@ -1,4 +1,7 @@
 using System.Security.Claims;
+using System.Net.Http.Json;
+using CeramicaCanelas.Application.Features.Auth.Commands.LoginCommand;
+using CeramicaCanelas.Domain.Exception;
 using CeramicaCanelas.Persistence;
 using CeramicaCanelas.WebApi.Controllers;
 using CeramicaCanelas.WebApi.Middleware;
@@ -15,11 +18,66 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using MediatR;
+using Moq;
 
 namespace CeramicaCanelas.Tests.Integration;
 
 public sealed class AuditCaptureTests
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task LoginAuditsTheResultOnceWithTrustedIpAndWithoutCredentials(bool json, bool succeeds)
+    {
+        const string username = "audit-user-fixture";
+        const string password = "audit-password-fixture";
+        var captured = new List<AuditEventData>();
+        var mediator = new Mock<IMediator>();
+        var login = mediator.Setup(x => x.Send(It.Is<LoginCommand>(c => c.Username == username && c.Password == password), It.IsAny<CancellationToken>()));
+        if (succeeds) login.ReturnsAsync(new LoginResponse { UserId = "verified-id", AccessToken = "audit-token-fixture" });
+        else login.ThrowsAsync(new BadRequestException("Usuário ou senha inválidos"));
+
+        using var server = new TestServer(new WebHostBuilder().ConfigureServices(services =>
+        {
+            services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
+            services.AddSingleton(mediator.Object);
+            services.AddSingleton<IAuditEventWriter>(new DelegateWriter(captured.Add));
+            services.AddSingleton<LoginIpGeolocation>();
+            services.AddSingleton<LoginAudit>();
+        }).Configure(app =>
+        {
+            app.Use(async (context, next) =>
+            {
+                context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("::ffff:127.0.0.1");
+                await next();
+            });
+            app.UseRouting();
+            app.UseMiddleware<CustomExceptionMiddleware>();
+            app.UseMiddleware<AuditCaptureMiddleware>();
+            app.UseEndpoints(endpoints => endpoints.MapControllers());
+        }));
+        using var client = server.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, json ? "/api/auth" : $"/api/auth?Username={username}&Password={password}");
+        if (json) request.Content = JsonContent.Create(new { username, password });
+        request.Headers.Add("X-Forwarded-For", "203.0.113.12");
+        var before = DateTime.UtcNow;
+        using var response = await client.SendAsync(request);
+
+        ((int)response.StatusCode).Should().Be(succeeds ? 200 : 400);
+        var audit = captured.Should().ContainSingle().Which;
+        audit.Action.Should().Be("LoginUser");
+        audit.ActorUserId.Should().Be(succeeds ? "verified-id" : null);
+        audit.Outcome.Should().Be(succeeds ? "Success" : "Failure");
+        audit.IpAddress.Should().Be("127.0.0.1");
+        audit.TechnicalContext.Should().Be("IpLocation=Rede local");
+        audit.OccurredAtUtc.Kind.Should().Be(DateTimeKind.Utc);
+        audit.OccurredAtUtc.Should().BeOnOrAfter(before);
+        System.Text.Json.JsonSerializer.Serialize(audit).Should().NotContain(username).And.NotContain(password).And.NotContain("audit-token-fixture");
+        (await response.Content.ReadAsStringAsync()).Should().NotContain("verified-id");
+    }
+
     [Fact]
     public async Task MutationCapturesAuthenticatedActorTrustedConnectionTimeAndResultWithoutPayload()
     {

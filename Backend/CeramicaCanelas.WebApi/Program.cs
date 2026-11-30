@@ -178,6 +178,8 @@ public class Program
             .InjectInfrastructureDependencies()
             .InjectApplicationDependencies();
         builder.Services.AddSingleton<CeramicaCanelas.WebApi.Auditing.IAuditEventWriter, CeramicaCanelas.WebApi.Auditing.AuditEventWriter>();
+        builder.Services.AddSingleton<CeramicaCanelas.WebApi.Auditing.LoginIpGeolocation>();
+        builder.Services.AddSingleton<CeramicaCanelas.WebApi.Auditing.LoginAudit>();
         builder.Services.AddHostedService<CeramicaCanelas.WebApi.Auditing.AuditRetentionService>();
         builder.Services.AddOptions<ServerStatusOptions>()
             .BindConfiguration(ServerStatusOptions.Section)

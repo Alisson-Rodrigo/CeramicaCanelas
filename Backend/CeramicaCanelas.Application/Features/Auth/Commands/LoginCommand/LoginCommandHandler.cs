@@ -26,6 +26,7 @@ public class LoginCommandHandler(IIdentityAbstractor identityAbstractor, ITokenS
 
         return new LoginResponse
         {
+            UserId = user.Id,
             AccessToken = token,
             Roles = roles,
             IssuedAt = DateTime.UtcNow,
